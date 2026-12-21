@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CETV 高校外宣文稿 Agent</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root { --ink:#1a1a1a; --line:#e5e5e5; --accent:#b91c1c; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--ink); }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  .block-issue { border-left: 3px solid #dc2626; background: #fef2f2; }
+  .warn-issue  { border-left: 3px solid #d97706; background: #fffbeb; }
+  .info-issue  { border-left: 3px solid #2563eb; background: #eff6ff; }
+  .step-active { border-color: #b91c1c; background: #fef2f2; }
+  .step-done   { border-color: #16a34a; background: #f0fdf4; }
+  pre { white-space: pre-wrap; word-break: break-word; }
+  .fade-in { animation: fade .25s ease-in; }
+  @keyframes fade { from { opacity:0; transform: translateY(4px);} to { opacity:1; transform:none;} }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-thumb { background: #d4d4d4; border-radius: 3px; }
+</style>
+</head>
+<body class="bg-neutral-50 min-h-screen">
+
+<header class="bg-white border-b border-neutral-200 sticky top-0 z-30">
+  <div class="max-w-7xl mx-auto px-5 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded bg-red-700 text-white flex items-center justify-center font-bold text-sm">稿</div>
+      <div>
+        <h1 class="font-semibold text-base leading-tight">CETV 高校外宣文稿 Agent</h1>
+        <p class="text-xs text-neutral-500">采访转写 → 淘金 → 报题 → 骨架 → 成稿 → 审校</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span id="modeBadge" class="text-xs px-2.5 py-1 rounded bg-amber-100 text-amber-800">演示模式</span>
+      <button onclick="openCorpus()" class="text-xs px-3 py-1.5 rounded border border-neutral-300 hover:bg-neutral-100">语料库</button>
+      <button onclick="openConfig()" class="text-xs px-3 py-1.5 rounded border border-neutral-300 hover:bg-neutral-100">模型设置</button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-7xl mx-auto px-5 py-6">
+  <!-- 流水线指示 -->
+  <div id="pipeline" class="grid grid-cols-5 gap-2 mb-6">
+    <div data-step="1" class="step border-2 border-neutral-200 rounded-lg p-3 bg-white cursor-pointer" onclick="goStep(1)">
+      <div class="text-xs text-neutral-400 mb-1">STEP 1</div>
+      <div class="font-medium text-sm">淘金</div>
+      <div class="text-xs text-neutral-500 mt-1">清洗 · 金句 · 缺口</div>
+    </div>
+    <div data-step="2" class="step border-2 border-neutral-200 rounded-lg p-3 bg-white cursor-pointer" onclick="goStep(2)">
+      <div class="text-xs text-neutral-400 mb-1">STEP 2</div>
+      <div class="font-medium text-sm">报题</div>
+      <div class="text-xs text-neutral-500 mt-1">由头 · 3标题 · 报题</div>
+    </div>
+    <div data-step="3" class="step border-2 border-neutral-200 rounded-lg p-3 bg-white cursor-pointer" onclick="goStep(3)">
+      <div class="text-xs text-neutral-400 mb-1">STEP 3</div>
+      <div class="font-medium text-sm">骨架</div>
+      <div class="text-xs text-neutral-500 mt-1">倒金字塔排兵</div>
+    </div>
+    <div data-step="4" class="step border-2 border-neutral-200 rounded-lg p-3 bg-white cursor-pointer" onclick="goStep(4)">
+      <div class="text-xs text-neutral-400 mb-1">STEP 4</div>
+      <div class="font-medium text-sm">成稿</div>
+      <div class="text-xs text-neutral-500 mt-1">多平台输出</div>
+    </div>
+    <div data-step="5" class="step border-2 border-neutral-200 rounded-lg p-3 bg-white cursor-pointer" onclick="goStep(5)">
+      <div class="text-xs text-neutral-400 mb-1">审校</div>
+      <div class="font-medium text-sm">铁律核查</div>
+      <div class="text-xs text-neutral-500 mt-1">保真 · 溯源 · 禁词</div>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-12 gap-5">
+    <!-- 左：输入 -->
+    <section class="col-span-12 lg:col-span-5 space-y-4">
+      <div class="bg-white rounded-lg border border-neutral-200 p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-medium text-sm">采访录音转写（同期声）</h2>
+          <div class="flex gap-1.5">
+            <select id="caseSelect" onchange="loadCase(this.value)" class="text-xs border border-neutral-300 rounded px-2 py-1">
+              <option value="">载入示例…</option>
+            </select>
+          </div>
+        </div>
+        <textarea id="rawInput" rows="16" placeholder="把采访录音转写文字粘贴到这里。含口癖、重复、记者插话都没关系，Agent 会清洗。&#10;&#10;示例片段：&#10;呃我以前做实验的时候就是那个兔子叫我就跟着一起叫那现在练拳击之后就变得更平静然后就迅速操作然后不跟它一起叫了" class="w-full text-sm border border-neutral-300 rounded p-3 mono focus:outline-none focus:border-red-600"></textarea>
+        <div class="flex items-center justify-between mt-2 text-xs text-neutral-500">
+          <span id="rawStats">0 字</span>
+          <button onclick="document.getElementById('rawInput').value='';updateStats()" class="hover:text-red-700">清空</button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-lg border border-neutral-200 p-4">
+        <h2 class="font-medium text-sm mb-3">背景信息（补充采访没提到的）</h2>
+        <div class="grid grid-cols-2 gap-2.5 text-xs">
+          <div>
+            <label class="text-neutral-500 block mb-1">时间</label>
+            <input id="ctxTime" placeholder="近日 / 11月20日" class="w-full border border-neutral-300 rounded px-2 py-1.5">
+          </div>
+          <div>
+            <label class="text-neutral-500 block mb-1">地点</label>
+            <input id="ctxPlace" placeholder="南苑操场" class="w-full border border-neutral-300 rounded px-2 py-1.5">
+          </div>
+          <div class="col-span-2">
+            <label class="text-neutral-500 block mb-1">活动全称</label>
+            <input id="ctxEvent" placeholder="第六十四届运动会开幕式" class="w-full border border-neutral-300 rounded px-2 py-1.5">
+          </div>
+          <div>
+            <label class="text-neutral-500 block mb-1">主办/承办</label>
+            <input id="ctxHost" placeholder="体育学院" class="w-full border border-neutral-300 rounded px-2 py-1.5">
+          </div>
+          <div>
+            <label class="text-neutral-500 block mb-1">核心数据</label>
+            <input id="ctxData" placeholder="150名学生参演" class="w-full border border-neutral-300 rounded px-2 py-1.5">
+          </div>
+          <div class="col-span-2">
+            <label class="text-neutral-500 block mb-1">其他背景（校训、历史、荣誉）</label>
+            <textarea id="ctxExtra" rows="2" placeholder="如：文明精神，野蛮体魄；2024年南京大学生拳击锦标赛两个第五名" class="w-full border border-neutral-300 rounded px-2 py-1.5"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <button id="btnRun" onclick="runStep1()" class="w-full py-3 rounded-lg bg-red-700 text-white font-medium text-sm hover:bg-red-800 transition">
+        开始 STEP 1 · 淘金
+      </button>
+      <p class="text-xs text-neutral-500 leading-relaxed">
+        ⚠️ 铁律：没有素材支撑的细节绝不编造。素材不足时 Agent 会停下来追问，不会硬写。
+      </p>
+    </section>
+
+    <!-- 右：输出 -->
+    <section class="col-span-12 lg:col-span-7">
+      <div id="panel" class="bg-white rounded-lg border border-neutral-200 p-5 min-h-[600px]">
+        <div class="h-full flex flex-col items-center justify-center text-center py-24 text-neutral-400">
+          <div class="text-5xl mb-4">📰</div>
+          <p class="text-sm">粘贴采访转写后点击「开始 STEP 1」</p>
+          <p class="text-xs mt-2 max-w-md">或从上方「载入示例」选择三个真实案例之一，直接体验全流程</p>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- 语料库抽屉 -->
+<div id="corpusDrawer" class="fixed inset-0 bg-black/40 z-50 hidden" onclick="if(event.target===this)closeCorpus()">
+  <div class="absolute right-0 top-0 bottom-0 w-full max-w-4xl bg-white shadow-xl overflow-y-auto">
+    <div class="sticky top-0 bg-white border-b border-neutral-200 px-6 py-4 flex items-center justify-between">
+      <div>
+        <h2 class="font-semibold">语料库与规则库</h2>
+        <p class="text-xs text-neutral-500">6 篇 CETV 真实成稿 · 3 组采访对照 · 禁用词与格式规范</p>
+      </div>
+      <button onclick="closeCorpus()" class="text-neutral-400 hover:text-neutral-700 text-xl">✕</button>
+    </div>
+    <div id="corpusBody" class="p-6"></div>
+  </div>
+</div>
+
+<!-- 模型设置 -->
+<div id="configModal" class="fixed inset-0 bg-black/40 z-50 hidden flex items-center justify-center" onclick="if(event.target===this)closeConfig()">
+  <div class="bg-white rounded-lg w-full max-w-md p-6">
+    <h2 class="font-semibold mb-1">模型接入设置</h2>
+    <p class="text-xs text-neutral-500 mb-4">兼容 OpenAI 接口格式。DeepSeek / 通义 / 混元 / 本地 Ollama 均可。</p>
+    <div class="space-y-3 text-sm">
+      <div>
+        <label class="text-xs text-neutral-500 block mb-1">Base URL</label>
+        <input id="cfgBase" value="https://api.deepseek.com/v1" class="w-full border border-neutral-300 rounded px-3 py-2 mono text-xs">
+      </div>
+      <div>
+        <label class="text-xs text-neutral-500 block mb-1">API Key</label>
+        <input id="cfgKey" type="password" placeholder="sk-..." class="w-full border border-neutral-300 rounded px-3 py-2 mono text-xs">
+      </div>
+      <div>
+        <label class="text-xs text-neutral-500 block mb-1">Model</label>
+        <input id="cfgModel" value="deepseek-chat" class="w-full border border-neutral-300 rounded px-3 py-2 mono text-xs">
+      </div>
+    </div>
+    <div class="flex gap-2 mt-5">
+      <button onclick="saveConfig()" class="flex-1 py-2 rounded bg-red-700 text-white text-sm">保存</button>
+      <button onclick="closeConfig()" class="px-4 py-2 rounded border border-neutral-300 text-sm">取消</button>
+    </div>
+    <p class="text-xs text-neutral-500 mt-3">不填 API Key 时为演示模式：用真实语料回放全流程，审校引擎照常运行。</p>
+  </div>
+</div>
+
+<script>
+const S = { step:0, step1:null, step2:null, step3:null, step4:null, report:null, raw:'', caseId:'' };
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s??'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function api(path, body, method='POST') {
+  const opt = { method, headers:{'Content-Type':'application/json'} };
+  if (body) opt.body = JSON.stringify(body);
+  const r = await fetch(path, opt);
+  if (!r.ok) { const t = await r.text(); throw new Error(t || r.statusText); }
+  return r.json();
+}
+
+function busy(on, label) {
+  const b = $('btnRun');
+  if (on) { b.disabled = true; b.textContent = label || '处理中…'; b.classList.add('opacity-60'); }
+  else { b.disabled = false; b.textContent = '开始 STEP 1 · 淘金'; b.classList.remove('opacity-60'); }
+}
+
+function markStep(n, state) {
+  document.querySelectorAll('#pipeline .step').forEach(el => {
+    const s = +el.dataset.step;
+    el.classList.remove('step-active','step-done');
+    if (s < n) el.classList.add('step-done');
+    else if (s === n) el.classList.add(state === 'done' ? 'step-done' : 'step-active');
+  });
+}
+
+function goStep(n) {
+  const panels = {1:S.step1,2:S.step2,3:S.step3,4:S.step4,5:S.report};
+  if (!panels[n]) return;
+  markStep(n);
+  ({1:renderStep1,2:renderStep2,3:renderStep3,4:renderStep4,5:renderReport})[n]();
+}
+
+function ctx() {
+  return {
+    时间: $('ctxTime').value, 地点: $('ctxPlace').value,
+    活动名称: $('ctxEvent').value, 主办单位: $('ctxHost').value,
+    核心数据: $('ctxData').value, 其他背景: $('ctxExtra').value,
+    _case: S.caseId,
+  };
+}
+
+function updateStats() {
+  const t = $('rawInput').value;
+  S.raw = t;
+  $('rawStats').textContent = `${t.replace(/\s/g,'').length} 字`;
+}
+$('rawInput').addEventListener('input', updateStats);
+
+async function init() {
+  try {
+    const h = await api('/api/health', null, 'GET');
+    const b = $('modeBadge');
+    if (h.mode === 'llm') { b.textContent = '模型已接入'; b.className = 'text-xs px-2.5 py-1 rounded bg-green-100 text-green-800'; }
+    else { b.textContent = '演示模式（语料回放）'; b.className = 'text-xs px-2.5 py-1 rounded bg-amber-100 text-amber-800'; }
+    const cases = await api('/api/demo-cases', null, 'GET');
+    const sel = $('caseSelect');
+    cases.forEach(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = `${c.name}（${c.chars}字）`; sel.appendChild(o); });
+  } catch (e) { console.error(e); }
+}
+
+async function loadCase(id) {
+  if (!id) return;
+  S.caseId = id;
+  const d = await api(`/api/demo-case/${id}`, null, 'GET');
+  $('rawInput').value = d.raw;
+  updateStats();
+}
+
+// ---------- STEP 1 ----------
+async function runStep1() {
+  const raw = $('rawInput').value.trim();
+  if (!raw) { alert('请先粘贴采访转写文字'); return; }
+  busy(true, '淘金中…');
+  markStep(1);
+  try {
+    S.step1 = await api('/api/step1', { raw_material: raw, context: ctx(), case: S.caseId || null });
+    renderStep1();
+    markStep(1,'done');
+  } catch(e) { $('panel').innerHTML = errBox(e); }
+  finally { busy(false); }
+}
+
+function errBox(e) {
+  return `<div class="p-6"><div class="block-issue p-4 rounded"><div class="font-medium text-sm text-red-800 mb-1">执行失败</div><pre class="text-xs text-red-700">${esc(e.message)}</pre></div></div>`;
+}
+
+function renderStep1() {
+  const d = S.step1;
+  const gaps = [...(d.gaps||[]), ...(d._machine_gaps||[])];
+  let h = `<div class="fade-in space-y-5">`;
+  h += head('STEP 1 · 淘金结果', d._mode==='demo'?'演示模式：回放真实语料的清洗过程':'模型生成');
+
+  if (d.golden_quotes?.length) {
+    h += section('金句（优先选用）', d.golden_quotes.map((g,i) => `
+      <div class="p-3 rounded bg-amber-50 border border-amber-200">
+        <div class="flex items-start gap-2">
+          <span class="text-xs font-bold text-amber-700 mt-0.5">${g.score??9}</span>
+          <div class="flex-1">
+            <p class="text-sm font-medium leading-relaxed">“${esc(g.text)}”</p>
+            <p class="text-xs text-neutral-500 mt-1">${esc(g.speaker||'')} · ${esc(g.why||'')}</p>
+          </div>
+        </div>
+      </div>`).join(''));
+  }
+
+  if (d.cleaned?.length) {
+    h += section('清洗对照（原话 → 成稿）', d.cleaned.map(c => `
+      <div class="border border-neutral-200 rounded p-3 space-y-2">
+        <div class="text-xs text-neutral-400">原话</div>
+        <p class="text-xs text-neutral-600 mono leading-relaxed line-through decoration-neutral-300">${esc(c.raw)}</p>
+        <div class="text-xs text-neutral-400">清洗后</div>
+        <p class="text-sm leading-relaxed">${esc(c.cleaned)}</p>
+        <div class="flex flex-wrap gap-1 pt-1">
+          ${(c.operations||[]).map(o=>`<span class="text-xs px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-600">${esc(o)}</span>`).join('')}
+          ${(c.kept_verbatim||[]).map(o=>`<span class="text-xs px-1.5 py-0.5 rounded bg-green-100 text-green-800">保留：${esc(o)}</span>`).join('')}
+        </div>
+      </div>`).join(''));
+  }
+
+  if (d.timeline?.length) {
+    h += section('时间线（已重排为正序）', `<div class="space-y-1.5">${d.timeline.map(t=>`
+      <div class="flex gap-3 text-sm">
+        <span class="text-xs font-medium text-neutral-500 w-24 shrink-0 pt-0.5">${esc(t.when)}</span>
+        <span class="flex-1">${esc(t.what)}</span>
+      </div>`).join('')}</div>`);
+  }
+
+  if (d.conflicts?.length) {
+    h += section('⚠️ 数字矛盾', d.conflicts.map(c=>`
+      <div class="warn-issue p-3 rounded text-sm">
+        <div class="font-medium">${esc(c.subject)}</div>
+        <div class="text-xs text-neutral-600 mt-1">${esc((c.values||[]).join(' / '))} —— ${esc(c.advice||'')}</div>
+      </div>`).join(''));
+  }
+
+  if (gaps.length) {
+    h += section(`素材缺口（${gaps.length}）`, gaps.map(g=>`
+      <div class="info-issue p-3 rounded">
+        <div class="text-sm font-medium">${esc(g.field)}</div>
+        <div class="text-xs text-neutral-600 mt-1">${esc(g.message||g.why||'')}</div>
+        <div class="text-xs text-blue-800 mt-1">→ ${esc(g.prompt||g.ask||'')}</div>
+      </div>`).join('') + `
+      <button onclick="askGaps()" class="mt-2 text-xs px-3 py-1.5 rounded border border-neutral-300 hover:bg-neutral-50">生成追问清单</button>
+      <div id="gapQ"></div>`);
+  }
+
+  h += `<div class="pt-3 border-t border-neutral-200 flex gap-2">
+    <button onclick="runStep2()" class="px-4 py-2 rounded bg-red-700 text-white text-sm hover:bg-red-800">下一步 · STEP 2 报题 →</button>
+  </div></div>`;
+  $('panel').innerHTML = h;
+}
+
+async function askGaps() {
+  const gaps = [...(S.step1.gaps||[]), ...(S.step1._machine_gaps||[])];
+  if (!gaps.length) return;
+  $('gapQ').innerHTML = '<p class="text-xs text-neutral-400 mt-2">生成中…</p>';
+  try {
+    const r = await api('/api/gaps', { gaps, step1: S.step1 });
+    let h = '<div class="mt-3 space-y-2">';
+    if (r.must_ask?.length) h += `<div class="text-xs font-medium text-red-700">必须补（否则写不了）</div>` +
+      r.must_ask.map(q=>`<div class="text-sm p-2 bg-red-50 rounded border border-red-200">${esc(q.question)}<div class="text-xs text-neutral-500 mt-0.5">${esc(q.why||'')}</div></div>`).join('');
+    if (r.nice_to_ask?.length) h += `<div class="text-xs font-medium text-amber-700 pt-1">补了更好</div>` +
+      r.nice_to_ask.map(q=>`<div class="text-sm p-2 bg-amber-50 rounded border border-amber-200">${esc(q.question)}</div>`).join('');
+    if (r.can_workaround?.length) h += `<div class="text-xs font-medium text-neutral-600 pt-1">可绕过</div>` +
+      r.can_workaround.map(q=>`<div class="text-sm p-2 bg-neutral-50 rounded border border-neutral-200">${esc(q.field)}：${esc(q.workaround)}</div>`).join('');
+    $('gapQ').innerHTML = h + '</div>';
+  } catch(e) { $('gapQ').innerHTML = `<p class="text-xs text-red-600 mt-2">${esc(e.message)}</p>`; }
+}
+
+// ---------- STEP 2 ----------
+async function runStep2() {
+  busy(true,'生成标题中…'); markStep(2);
+  try {
+    S.step2 = await api('/api/step2', { step1:S.step1, context:ctx(), case:S.caseId||null });
+    S.selTitle = S.step2.recommended ?? 0;
+    renderStep2(); markStep(2,'done');
+  } catch(e){ $('panel').innerHTML = errBox(e); } finally{ busy(false); }
+}
+
+function renderStep2() {
+  const d = S.step2;
+  let h = `<div class="fade-in space-y-5">`;
+  h += head('STEP 2 · 新闻由头与标题', d._mode==='demo'?'演示模式':'模型生成');
+
+  if (d.news_hook) h += `<div class="p-4 rounded-lg bg-neutral-900 text-white">
+    <div class="text-xs text-neutral-400 mb-1">新闻由头</div>
+    <p class="text-sm leading-relaxed">${esc(d.news_hook)}</p></div>`;
+
+  h += section('三个标题，选一个', (d.titles||[]).map((t,i)=>`
+    <label class="block border-2 rounded-lg p-3 cursor-pointer transition ${S.selTitle===i?'border-red-600 bg-red-50':'border-neutral-200 hover:border-neutral-300'}" onclick="S.selTitle=${i};renderStep2()">
+      <div class="flex items-center justify-between mb-1">
+        <span class="text-xs px-2 py-0.5 rounded bg-neutral-100 text-neutral-600">${esc(t.style)}</span>
+        ${i===d.recommended?'<span class="text-xs px-2 py-0.5 rounded bg-red-100 text-red-700">推荐</span>':''}
+      </div>
+      <p class="font-medium">${esc(t.text)}</p>
+      ${t.self_check?`<div class="flex flex-wrap gap-1 mt-2">${Object.entries(t.self_check).filter(([k])=>k!=='notes').map(([k,v])=>`<span class="text-xs px-1.5 py-0.5 rounded ${v?'bg-green-100 text-green-700':'bg-red-100 text-red-700'}">${v?'✓':'✗'} ${k}</span>`).join('')}</div>`:''}
+    </label>`).join(''));
+
+  if (d.recommend_reason) h += `<p class="text-xs text-neutral-600 bg-neutral-50 p-3 rounded"><span class="font-medium">推荐理由：</span>${esc(d.recommend_reason)}</p>`;
+
+  if (d.baoti) h += section(`报题（${d.baoti_check?.chars??d.baoti.length} 字）`, `
+    <p class="text-sm leading-relaxed p-3 bg-neutral-50 rounded border border-neutral-200">${esc(d.baoti)}</p>
+    ${d.baoti_check?`<div class="flex gap-1.5 mt-2">${['has_hook','has_highlight','has_data'].map(k=>`<span class="text-xs px-2 py-0.5 rounded ${d.baoti_check[k]?'bg-green-100 text-green-700':'bg-red-100 text-red-700'}">${d.baoti_check[k]?'✓':'✗'} ${k.replace('has_','')}</span>`).join('')}</div>`:''}`);
+
+  h += `<div class="pt-3 border-t border-neutral-200 flex gap-2">
+    <button onclick="goStep(1)" class="px-4 py-2 rounded border border-neutral-300 text-sm">← 上一步</button>
+    <button onclick="runStep3()" class="px-4 py-2 rounded bg-red-700 text-white text-sm hover:bg-red-800">下一步 · STEP 3 骨架 →</button>
+  </div></div>`;
+  $('panel').innerHTML = h;
+}
+
+// ---------- STEP 3 ----------
+async function runStep3() {
+  busy(true,'排兵布阵中…'); markStep(3);
+  try {
+    S.step3 = await api('/api/step3', { step1:S.step1, step2:S.step2, context:ctx(), case:S.caseId||null });
+    renderStep3(); markStep(3,'done');
+  } catch(e){ $('panel').innerHTML = errBox(e); } finally{ busy(false); }
+}
+
+function renderStep3() {
+  const d = S.step3;
+  let h = `<div class="fade-in space-y-4">`;
+  h += head('STEP 3 · 倒金字塔骨架', '确认后再写正文');
+  h += `<div class="space-y-2.5">`;
+  (d.skeleton||[]).forEach((b,i)=>{
+    h += `<div class="border border-neutral-200 rounded-lg p-3">
+      <div class="flex items-center gap-2 mb-1.5">
+        <span class="text-xs font-medium px-2 py-0.5 rounded bg-neutral-900 text-white">${esc(b.block)}</span>
+        ${b.role?`<span class="text-xs text-neutral-500">${esc(b.role)}</span>`:''}
+        ${b.transition?`<span class="text-xs text-neutral-400">过渡：${esc(b.transition)}</span>`:''}
+      </div>
+      <p class="text-sm leading-relaxed">${esc(b.content)}</p>
+      ${b.shot?`<div class="text-xs text-neutral-500 mt-1.5">🎥 ${esc(b.shot)}</div>`:''}
+      ${b.craft?`<div class="text-xs text-blue-700 mt-1.5 bg-blue-50 p-2 rounded">手法：${esc(b.craft)}</div>`:''}
+      ${b.quote_after?`<div class="mt-2 p-2.5 rounded bg-amber-50 border border-amber-200">
+        <div class="text-xs text-amber-800 mb-1">【同期声】${esc(b.quote_after.title||'')} ${esc(b.quote_after.speaker||'')} · ${esc(b.quote_after.function||'')}</div>
+        <p class="text-sm">“${esc(b.quote_after.text)}”</p></div>`:''}
+    </div>`;
+  });
+  h += `</div>`;
+  if (d.quote_functions?.length) h += `<div class="text-xs text-neutral-600">同期声功能：${d.quote_functions.map(esc).join(' → ')}</div>`;
+  if (d.unresolved?.length) h += `<div class="warn-issue p-3 rounded text-sm"><div class="font-medium mb-1">仍缺素材</div>${d.unresolved.map(u=>`<div class="text-xs">· ${esc(u)}</div>`).join('')}</div>`;
+  h += `<div class="pt-3 border-t border-neutral-200 flex gap-2">
+    <button onclick="goStep(2)" class="px-4 py-2 rounded border border-neutral-300 text-sm">← 上一步</button>
+    <button onclick="runStep4()" class="px-4 py-2 rounded bg-red-700 text-white text-sm hover:bg-red-800">确认骨架 · STEP 4 成稿 →</button>
+  </div></div>`;
+  $('panel').innerHTML = h;
+}
+
+// ---------- STEP 4 ----------
+async function runStep4() {
+  busy(true,'撰写全篇…'); markStep(4);
+  try {
+    const r = await api('/api/step4', { step1:S.step1, step2:S.step2, step3:S.step3, context:ctx(), platform:'tv_script', case:S.caseId||null, raw_material:S.raw||'' });
+    S.step4 = r.draft; S.report = r.report;
+    renderStep4(); markStep(4,'done');
+  } catch(e){ $('panel').innerHTML = errBox(e); } finally{ busy(false); }
+}
+
+function tvText(d) {
+  const out = [d.title||'', '', '【导语】', d.lead||''];
+  const qs = d.quotes||[]; let qi=0;
+  (d.body||[]).forEach((b,i)=>{
+    out.push('', `【正文${i+1}】`, b);
+    if (qi<qs.length) { const q=qs[qi++]; out.push('', `【同期声】${q.title||''} ${q.speaker||''}`, `“${q.text||''}”`); }
+  });
+  while(qi<qs.length){ const q=qs[qi++]; out.push('', `【同期声】${q.title||''} ${q.speaker||''}`, `“${q.text||''}”`); }
+  if (d.ending) out.push('', '【结尾】', d.ending);
+  return out.join('\n');
+}
+
+function renderStep4() {
+  const d = S.step4;
+  let h = `<div class="fade-in space-y-4">`;
+  h += head('STEP 4 · 成品文稿', d._mode==='demo'?'演示模式：真实成稿':'模型生成');
+  h += `<div class="flex gap-1 border-b border-neutral-200">
+    ${['tv','newsnet','short','fact'].map((t,i)=>`
+      <button onclick="switchTab('${t}')" id="tab-${t}" class="tab px-3 py-2 text-sm border-b-2 ${i===0?'border-red-600 text-red-700 font-medium':'border-transparent text-neutral-500'}">
+        ${{tv:'电视稿',newsnet:'新闻网稿',short:'短视频简介',fact:'事实核查表'}[t]}
+      </button>`).join('')}
+  </div>`;
+  h += `<div id="tabBody" class="pt-2">
+    <pre class="text-sm leading-relaxed bg-neutral-50 p-4 rounded border border-neutral-200">${esc(tvText(d))}</pre>
+  </div>`;
+  if (d.self_check?.notes) h += `<div class="info-issue p-3 rounded text-xs">${esc(d.self_check.notes)}</div>`;
+  h += `<div class="pt-3 border-t border-neutral-200 flex flex-wrap gap-2">
+    <button onclick="goStep(3)" class="px-4 py-2 rounded border border-neutral-300 text-sm">← 上一步</button>
+    <button onclick="goStep(5)" class="px-4 py-2 rounded bg-red-700 text-white text-sm hover:bg-red-800">查看审校报告 →</button>
+    <button onclick="copyText()" class="px-4 py-2 rounded border border-neutral-300 text-sm">复制全文</button>
+    <button onclick="exportFile('md')" class="px-4 py-2 rounded border border-neutral-300 text-sm">导出 Markdown</button>
+  </div></div>`;
+  $('panel').innerHTML = h;
+}
+
+function switchTab(t) {
+  const d = S.step4;
+  document.querySelectorAll('.tab').forEach(b=>{ b.className='tab px-3 py-2 text-sm border-b-2 border-transparent text-neutral-500'; });
+  $('tab-'+t).className = 'tab px-3 py-2 text-sm border-b-2 border-red-600 text-red-700 font-medium';
+  let body='';
+  if (t==='tv') body = `<pre class="text-sm leading-relaxed bg-neutral-50 p-4 rounded border border-neutral-200">${esc(tvText(d))}</pre>`;
+  if (t==='newsnet') body = d.newsnet
+    ? `<pre class="text-sm leading-relaxed bg-neutral-50 p-4 rounded border border-neutral-200">${esc(d.newsnet)}</pre>`
+    : `<p class="text-sm text-neutral-400 py-8 text-center">本次未生成新闻网稿</p>`;
+  if (t==='short') body = d.short_video
+    ? `<p class="text-sm leading-relaxed bg-neutral-50 p-4 rounded border border-neutral-200">${esc(d.short_video)}</p>`
+    : `<p class="text-sm text-neutral-400 py-8 text-center">本次未生成短视频简介</p>`;
+  if (t==='fact') body = d.fact_table?.length
+    ? `<table class="w-full text-sm"><thead class="bg-neutral-100"><tr><th class="p-2 text-left">成稿说法</th><th class="p-2 text-left">素材出处</th><th class="p-2 text-left w-16">已核实</th></tr></thead><tbody>${
+        d.fact_table.map(f=>`<tr class="border-t border-neutral-200"><td class="p-2">${esc(f.claim)}</td><td class="p-2 text-xs text-neutral-600">${esc(f.source)}</td><td class="p-2">${f.verified?'✅':'❌'}</td></tr>`).join('')}</tbody></table>`
+    : `<p class="text-sm text-neutral-400 py-8 text-center">演示模式无事实核查表。接入模型后会逐条列出成稿说法与素材出处。</p>`;
+  $('tabBody').innerHTML = body;
+}
+
+function copyText() {
+  navigator.clipboard.writeText(tvText(S.step4)).then(()=>alert('已复制'));
+}
+
+async function exportFile(fmt) {
+  const r = await api(`/api/export/${fmt}`, null, 'GET');
+  const blob = new Blob([r.content], {type:'text/plain;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = r.filename; a.click();
+}
+
+// ---------- 审校 ----------
+function renderReport() {
+  const r = S.report; if (!r) return;
+  const cls = {block:'block-issue', warn:'warn-issue', info:'info-issue'};
+  const tag = {block:'阻断', warn:'警告', info:'提示'};
+  const tagCls = {block:'bg-red-600 text-white', warn:'bg-amber-500 text-white', info:'bg-blue-500 text-white'};
+  let h = `<div class="fade-in space-y-4">`;
+  h += head('审校报告', '确定性规则引擎 · 不依赖模型自觉');
+
+  h += `<div class="grid grid-cols-4 gap-3">
+    <div class="p-3 rounded-lg bg-neutral-900 text-white text-center">
+      <div class="text-2xl font-bold">${r.score}</div><div class="text-xs text-neutral-400">评分</div></div>
+    <div class="p-3 rounded-lg bg-red-50 border border-red-200 text-center">
+      <div class="text-2xl font-bold text-red-700">${r.counts.block}</div><div class="text-xs text-red-600">阻断</div></div>
+    <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-center">
+      <div class="text-2xl font-bold text-amber-700">${r.counts.warn}</div><div class="text-xs text-amber-600">警告</div></div>
+    <div class="p-3 rounded-lg bg-blue-50 border border-blue-200 text-center">
+      <div class="text-2xl font-bold text-blue-700">${r.counts.info}</div><div class="text-xs text-blue-600">提示</div></div>
+  </div>`;
+
+  const m = r.metrics;
+  h += `<div class="grid grid-cols-3 gap-3 text-xs">
+    <div class="p-3 rounded border border-neutral-200"><span class="text-neutral-500">导语</span> <span class="font-medium">${m.lead_chars??'-'} 字</span></div>
+    <div class="p-3 rounded border border-neutral-200"><span class="text-neutral-500">正文</span> <span class="font-medium">${m.body_count??'-'} 段</span></div>
+    <div class="p-3 rounded border border-neutral-200"><span class="text-neutral-500">同期声</span> <span class="font-medium">${m.quote_count??'-'} 条</span></div>
+  </div>`;
+
+  // 同期声保真度
+  if (m.quote_fidelity?.length) {
+    const vmap = {clean:['只做了删减','bg-green-100 text-green-800'], restructured:['语序重构','bg-amber-100 text-amber-800'], polished:['疑似润色','bg-red-100 text-red-800'], not_in_source:['素材中无出处','bg-red-100 text-red-800']};
+    h += section('同期声保真度（逐字比对采访原话）', `<div class="space-y-2">${m.quote_fidelity.map(q=>{
+      const [label,vc] = vmap[q.verdict]||['-','bg-neutral-100'];
+      return `<div class="border border-neutral-200 rounded p-3">
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-sm font-medium">${esc(q.location)} ${esc(q.speaker)}</span>
+          <span class="text-xs px-2 py-0.5 rounded ${vc}">${label}</span>
+        </div>
+        <div class="flex gap-4 text-xs text-neutral-600">
+          <span>字级召回 <b>${(q.recall*100).toFixed(0)}%</b></span>
+          <span>关键词命中 <b>${((q.keyterm_hit||0)*100).toFixed(0)}%</b></span>
+          <span>最长连续 <b>${q.longest}</b> 字</span>
+        </div>
+        ${q.missing_keyterms?.length?`<div class="text-xs text-red-600 mt-1">素材中找不到：${q.missing_keyterms.slice(0,3).map(esc).join('、')}</div>`:''}
+      </div>`;}).join('')}</div>`);
+  }
+
+  // 数字溯源
+  if (m.numbers_unverified?.length) {
+    h += section('数字溯源失败', m.numbers_unverified.map(n=>`
+      <div class="block-issue p-2.5 rounded text-sm"><b>${esc(n.num)}</b><div class="text-xs text-neutral-600 mt-0.5">${esc(n.context)}</div></div>`).join(''));
+  }
+
+  // 问题清单
+  const order = {block:0,warn:1,info:2};
+  const issues = [...r.issues].sort((a,b)=>order[a.level]-order[b.level]);
+  h += section(`问题清单（${issues.length}）`, issues.map(i=>`
+    <div class="${cls[i.level]} p-3 rounded">
+      <div class="flex items-center gap-2 mb-1">
+        <span class="text-xs px-1.5 py-0.5 rounded ${tagCls[i.level]}">${tag[i.level]}</span>
+        <span class="text-xs mono text-neutral-500">${esc(i.code)}</span>
+        ${i.location?`<span class="text-xs text-neutral-500">${esc(i.location)}</span>`:''}
+        <span class="text-xs text-neutral-400">${esc(i.category)}</span>
+      </div>
+      <p class="text-sm font-medium">${esc(i.message)}</p>
+      ${i.evidence?`<p class="text-xs text-neutral-600 mt-1 mono">原文：${esc(i.evidence)}</p>`:''}
+      ${i.fix?`<p class="text-xs text-neutral-700 mt-1.5 leading-relaxed"><span class="font-medium">建议：</span>${esc(i.fix)}</p>`:''}
+    </div>`).join(''));
+
+  h += `<div class="pt-3 border-t border-neutral-200 flex gap-2">
+    <button onclick="goStep(4)" class="px-4 py-2 rounded border border-neutral-300 text-sm">← 回到文稿</button>
+    <button onclick="exportFile('md')" class="px-4 py-2 rounded border border-neutral-300 text-sm">导出报告</button>
+  </div></div>`;
+  $('panel').innerHTML = h;
+}
+
+// ---------- 语料库 ----------
+async function openCorpus() {
+  $('corpusDrawer').classList.remove('hidden');
+  if ($('corpusBody').dataset.loaded) return;
+  $('corpusBody').innerHTML = '<p class="text-sm text-neutral-400">加载中…</p>';
+  const c = await api('/api/corpus', null, 'GET');
+  $('corpusBody').dataset.loaded = '1';
+  let h = '';
+  h += `<h3 class="font-semibold text-sm mb-3">一、成稿范例（${c.scripts.length} 篇）</h3><div class="space-y-3 mb-8">`;
+  c.scripts.forEach(s=>{
+    h += `<div class="border border-neutral-200 rounded-lg p-4">
+      <div class="flex items-start justify-between gap-3 mb-2">
+        <div><h4 class="font-medium">${esc(s.title)}</h4>
+        <div class="flex flex-wrap gap-1 mt-1">${s.tags.map(t=>`<span class="text-xs px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-600">${esc(t)}</span>`).join('')}</div></div>
+      </div>
+      <div class="text-xs text-neutral-500 mb-1">导语（${s.lead_analysis.chars}字）</div>
+      <p class="text-sm leading-relaxed mb-2">${esc(s.lead)}</p>
+      <div class="text-xs text-blue-700 bg-blue-50 p-2 rounded mb-3">手法：${esc(s.lead_analysis.why_good||'')}</div>
+      <div class="space-y-2">${s.body.map(b=>`<div class="text-sm"><span class="text-xs px-1.5 py-0.5 rounded bg-neutral-900 text-white mr-1.5">${esc(b.role)}</span>${esc(b.text)}<div class="text-xs text-neutral-500 mt-1 pl-1">↳ ${esc(b.craft)}</div></div>`).join('')}</div>
+      ${s.golden_quotes?.length?`<div class="mt-3 pt-3 border-t border-neutral-100"><div class="text-xs text-neutral-500 mb-1">金句</div>${s.golden_quotes.map(q=>`<div class="text-sm text-amber-800">“${esc(q)}”</div>`).join('')}</div>`:''}
+      ${s.negative_note?`<div class="mt-2 warn-issue p-2 rounded text-xs">⚠️ ${esc(s.negative_note)}</div>`:''}
+      ${s.ethics_note?`<div class="mt-2 info-issue p-2 rounded text-xs">📌 ${esc(s.ethics_note)}</div>`:''}
+    </div>`;
+  });
+  h += `</div>`;
+
+  h += `<h3 class="font-semibold text-sm mb-3">二、采访清洗对照（${c.pairs.length} 组）</h3><div class="space-y-3 mb-8">`;
+  c.pairs.forEach(p=>{
+    h += `<div class="border border-neutral-200 rounded-lg p-4">
+      <h4 class="font-medium mb-2">${esc(p.raw_file)}</h4>
+      <div class="text-xs text-neutral-500 mb-1">噪声类型</div>
+      <ul class="text-xs text-neutral-600 mb-3 space-y-0.5">${p.noise_types.map(n=>`<li>· ${esc(n)}</li>`).join('')}</ul>
+      ${p.extraction_examples.map(e=>`<div class="border border-neutral-100 rounded p-3 mb-2 bg-neutral-50">
+        <div class="text-xs text-neutral-400">原话</div>
+        <p class="text-xs mono text-neutral-600 mb-2 line-through decoration-neutral-300">${esc(e.raw)}</p>
+        <div class="text-xs text-neutral-400">清洗后</div>
+        <p class="text-sm mb-2">${esc(e.cleaned)}</p>
+        <div class="flex flex-wrap gap-1">${(e.operations||[]).map(o=>`<span class="text-xs px-1.5 py-0.5 rounded bg-white border border-neutral-200">${esc(o)}</span>`).join('')}</div>
+        ${e.why?`<div class="text-xs text-blue-700 mt-2">${esc(e.why)}</div>`:''}
+      </div>`).join('')}
+      ${p.ethics?`<div class="block-issue p-3 rounded mt-2"><div class="text-xs font-medium text-red-800 mb-1">📌 新闻伦理样本</div><p class="text-xs mono text-neutral-700 mb-1">${esc(p.ethics.raw)}</p><p class="text-xs text-neutral-700 leading-relaxed whitespace-pre-line">${esc(p.ethics.lesson)}</p></div>`:''}
+      ${p.timeline_lesson?`<div class="info-issue p-3 rounded mt-2 text-xs">${esc(p.timeline_lesson)}</div>`:''}
+    </div>`;
+  });
+  h += `</div>`;
+
+  h += `<h3 class="font-semibold text-sm mb-3">三、禁用词清单</h3><div class="border border-neutral-200 rounded-lg p-4 mb-8 space-y-3">
+    <div><div class="text-xs font-medium text-red-700 mb-1">大词套话（阻断）</div><div class="flex flex-wrap gap-1">${c.rules.banned.big_words.map(w=>`<span class="text-xs px-1.5 py-0.5 rounded bg-red-50 text-red-700">${esc(w)}</span>`).join('')}</div></div>
+    <div><div class="text-xs font-medium text-amber-700 mb-1">模糊描述（阻断）</div><div class="flex flex-wrap gap-1">${c.rules.banned.vague.map(w=>`<span class="text-xs px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">${esc(w)}</span>`).join('')}</div></div>
+    <div><div class="text-xs font-medium text-neutral-600 mb-1">冗余连接词（警告）</div><div class="flex flex-wrap gap-1">${c.rules.banned.connectors.map(w=>`<span class="text-xs px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-600">${esc(w)}</span>`).join('')}</div></div>
+  </div>`;
+
+  h += `<h3 class="font-semibold text-sm mb-3">四、句长阈值（由真实语料反推校准）</h3>
+  <div class="border border-neutral-200 rounded-lg p-4 mb-8 text-sm">
+    <p class="leading-relaxed">${esc(c.rules.sentence.max_sentence_reason)}</p>
+    <div class="grid grid-cols-3 gap-2 mt-3 text-xs">
+      <div class="p-2 bg-neutral-50 rounded">警告线 <b>${c.rules.sentence.max_sentence_chars}</b> 字</div>
+      <div class="p-2 bg-neutral-50 rounded">阻断线 <b>${c.rules.sentence.block_sentence_chars}</b> 字</div>
+      <div class="p-2 bg-neutral-50 rounded">段落上限 <b>${c.rules.sentence.max_paragraph_chars}</b> 字</div>
+    </div>
+  </div>`;
+
+  h += `<h3 class="font-semibold text-sm mb-3">五、清洗方法论</h3><div class="border border-neutral-200 rounded-lg p-4 space-y-3 text-sm">
+    ${Object.entries(c.lessons).map(([k,v])=>`<div><div class="text-xs font-medium text-neutral-500 mb-1">${{cleaning:'该删',keeping:'该留（一字不改）',restructuring:'可重构',ethics:'伦理红线'}[k]}</div><ul class="space-y-0.5 text-xs text-neutral-700">${v.map(x=>`<li>· ${esc(x)}</li>`).join('')}</ul></div>`).join('')}
+  </div>`;
+
+  $('corpusBody').innerHTML = h;
+}
+function closeCorpus(){ $('corpusDrawer').classList.add('hidden'); }
+
+function openConfig(){ $('configModal').classList.remove('hidden'); }
+function closeConfig(){ $('configModal').classList.add('hidden'); }
+async function saveConfig() {
+  try {
+    await api('/api/config', { base_url:$('cfgBase').value, api_key:$('cfgKey').value, model:$('cfgModel').value });
+    closeConfig(); await init();
+  } catch(e){ alert('保存失败：'+e.message); }
+}
+
+init();
+</script>
+</body>
+</html>

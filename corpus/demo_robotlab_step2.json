@@ -1,0 +1,51 @@
+{
+  "news_hook": "工科生死磕七版方案做出的康复机械臂让瘫痪阿姨重新抬起手臂，打破冷冰冰的刻板印象",
+  "titles": [
+    {
+      "style": "新闻大报风",
+      "text": "打磨七版方案传递工科温度",
+      "self_check": {
+        "verb": true,
+        "contrast": true,
+        "no_subtitle": true,
+        "no_end_punct": true,
+        "len_ok": true,
+        "no_banned": true
+      }
+    },
+    {
+      "style": "网感反差风",
+      "text": "调底盘的手也传递康复温度",
+      "self_check": {
+        "verb": true,
+        "contrast": true,
+        "no_subtitle": true,
+        "no_end_punct": true,
+        "len_ok": true,
+        "no_banned": true
+      }
+    },
+    {
+      "style": "双关谐音风",
+      "text": "一“臂”之力传递工科温度",
+      "self_check": {
+        "verb": true,
+        "contrast": true,
+        "no_subtitle": true,
+        "no_end_punct": true,
+        "len_ok": true,
+        "no_banned": true
+      }
+    }
+  ],
+  "recommended": 1,
+  "recommend_reason": "“调底盘”与“康复温度”形成强烈的画面反差，既保留了学生原话中“调不好底盘”的生动细节，又点出了老师强调的“温度”核心立意，去爹味且极具网感，能瞬间抓住受众眼球。",
+  "baoti": "从连底盘都调不好到斩获一等奖，某高校机器人实验室团队打地铺死磕三天三夜，将方案推翻重来修改七版，最终研发出康复机械臂。当看到康复科阿姨使用后重新抬起手臂，学生们真切感受到工科生做出来的东西是有温度的。硬核技术化作康复利器，让机械拥有了触手可及的温度。",
+  "baoti_check": {
+    "has_hook": true,
+    "has_highlight": true,
+    "has_data": true,
+    "chars": 125
+  },
+  "_mode": "llm"
+}
